@@ -1,4 +1,4 @@
-// swift-tools-version:6.2
+// swift-tools-version:6.4
 import PackageDescription
 
 // NP2kai's own include paths, in the order its libretro makefile passes them
@@ -139,7 +139,7 @@ let np2kaiCxxSettings: [CXXSetting] =
 
 let package = Package(
     name: "Kyuhachi",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v27)],
     targets: [
         .target(
             name: "CNP2kai",
