@@ -31,7 +31,7 @@ Homebrew libraries are needed.
   `font.bmp`, `sound.rom`, …) and NP2kai uses them instead of its built-in
   replacements.
 
-Requires macOS 26 or later.
+Requires macOS 27 or later.
 
 ## Keyboard
 
