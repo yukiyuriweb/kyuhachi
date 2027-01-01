@@ -186,12 +186,22 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 alt = up_diag if d == down_diag else down_diag
             if stuck_moves == 0:
                 seq = (d, alt, d)
+            elif my <= 1:
+                if stuck_moves == 1:
+                    seq = (2, 2, down_diag)
+                elif stuck_moves == 2:
+                    seq = (down_diag, 2, down_diag)
+                else:
+                    stuck_moves = 0
+                    press_key(client, KEY_RETURN, wait=25)
+                    force_attack = True
+                    continue
             elif stuck_moves == 1:
-                seq = (2, 2, down_diag) if my <= 1 else (8, 8, up_diag)
+                seq = (8, 8, up_diag)
             elif stuck_moves == 2:
                 seq = (2, 2, down_diag)
             elif stuck_moves == 3:
-                seq = (down_diag, 2, down_diag) if my <= 1 else (up_diag, 8, up_diag)
+                seq = (up_diag, 8, up_diag)
             elif stuck_moves == 4:
                 seq = (down_diag, 2, down_diag)
             else:
@@ -326,6 +336,10 @@ def run_autonomous(
                 press_key(client, KEY_SPACE, wait=25)
                 if detect_screen(client) == "strategy_message":
                     press_key(client, KEY_Y, wait=25)
+                continue
+
+            if screen != "strategy_menu":
+                client.wait_frames(30)
                 continue
 
             state = read_game_state(client)
