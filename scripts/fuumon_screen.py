@@ -27,6 +27,10 @@ HDR_BATTLE_ATTACK = "c2fdb69551"   # "<攻撃>"
 HDR_BATTLE_AMBUSH = "0497d870a9"   # "敵が移動してきました"
 HDR_SELECT_TARGET = "c35c846cba"   # "どの敵を攻撃しますか？"
 HDR_ATTACK_YN = "104741852f"       # "攻撃しますか(Y/N)?"
+HDR_GATE_BREAK = "40cb9cead9"      # "<門 壊>"
+HDR_DELEGATE_YN = "8d8e9d0761"     # "<委任> 委任しますか"
+HDR_UNDELEGATE_YN = "9ae9ee2222"   # "<委任> 委任を解除しますか"
+HDR_BATTLE_INFO = "71c06f7c47"     # "<情報>"
 
 CMD_BATTLE_MENU = "07b63a8fee"     # "1.移動 2.攻撃 ..."
 CMD_BATTLE_ATTACK = "0681425b06"   # "1.通常攻撃 2.突撃 ..."
@@ -129,16 +133,22 @@ def classify_png(path: Path) -> str:
     if top_cr < 0.3 and br_cr > 0.6:
         h_cmd = _h(w, rgb, (435, 328, 550, 365))
         h_hdr = _h(w, rgb, (425, 248, 520, 268))
+        if h_hdr == HDR_DELEGATE_YN:
+            return "battle_delegate_yn"
+        if h_hdr == HDR_UNDELEGATE_YN:
+            return "battle_undelegate_yn"
+        if h_hdr == HDR_BATTLE_INFO:
+            return "battle_info"
         if h_cmd == CMD_BATTLE_MENU:
             return "battle_cmd"
+        if h_hdr == HDR_GATE_BREAK or h_hdr == HDR_SELECT_TARGET:
+            return "battle_select_target"
         if h_cmd == CMD_BATTLE_ATTACK or h_hdr == HDR_BATTLE_ATTACK:
             return "battle_attack"
         if h_hdr == HDR_BATTLE_MOVE:
             return "battle_move"
         if h_hdr == HDR_BATTLE_AMBUSH:
             return "battle_ambush_yn"
-        if h_hdr == HDR_SELECT_TARGET:
-            return "battle_select_target"
         if h_hdr == HDR_ATTACK_YN:
             return "battle_attack_yn"
         if _h(w, rgb, (445, 315, 600, 365)) == CMD_SIEGE_MENU:
