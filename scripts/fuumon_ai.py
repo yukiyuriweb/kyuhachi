@@ -83,6 +83,12 @@ def rest_month(client: KyuhachiClient, wait_after_confirm: int = 240) -> None:
     press_key(client, KEY_Y, wait=wait_after_confirm)
 
 
+MAX_ATTACK_OFFICERS = 3
+MAX_TROOPS_PER_OFFICER = 100
+MAX_DEPLOY_TROOPS = MAX_ATTACK_OFFICERS * MAX_TROOPS_PER_OFFICER
+HIRE_SOLDIER_CAP = 160
+
+
 def launch_attack(
     client: KyuhachiClient,
     target_province_no: int,
@@ -96,18 +102,26 @@ def launch_attack(
     """2.軍事 -> 3.合戦 -> 対象国 -> 出陣武将(複数可) -> (総大将) -> 各兵数/部隊 -> Y -> 兵糧 -> Y -> (城主)."""
     if officer_slots is not None:
         slots = list(officer_slots)
-    elif troops > 100:
+    elif troops > MAX_TROOPS_PER_OFFICER:
         # 1 officer can lead at most 100 troops; split across multiple officers.
-        needed = min(3, (troops + 99) // 100)
-        candidates = [officer_slot, 4, 7, 8, 1, 2, 3, 5, 6]
+        needed = min(MAX_ATTACK_OFFICERS, (troops + MAX_TROOPS_PER_OFFICER - 1) // MAX_TROOPS_PER_OFFICER)
+        candidates = [officer_slot, 7, 8, 4, 1, 2, 3, 5, 6]
         slots = []
         for s in candidates:
-            if s not in slots:
+            if s not in slots and s != keeper_slot:
                 slots.append(s)
             if len(slots) == needed:
                 break
     else:
         slots = [officer_slot]
+
+    if not slots:
+        raise ValueError("officer_slots must not be empty")
+    if troops < len(slots) or troops > len(slots) * MAX_TROOPS_PER_OFFICER:
+        raise ValueError(
+            f"troops={troops} cannot be split across {len(slots)} officers "
+            f"(allowed range: {len(slots)}..{len(slots) * MAX_TROOPS_PER_OFFICER})"
+        )
 
     type_number(client, 2)
     type_number(client, 3)
@@ -122,9 +136,9 @@ def launch_attack(
     for idx, _s in enumerate(slots):
         left_slots = len(slots) - idx
         if left_slots == 1:
-            alloc = min(100, remaining)
+            alloc = remaining
         else:
-            alloc = min(100, max(1, remaining - (left_slots - 1)))
+            alloc = min(MAX_TROOPS_PER_OFFICER, max(1, remaining - (left_slots - 1)))
         remaining -= alloc
         type_number(client, alloc, wait=22)
         type_number(client, unit_type, wait=22)
@@ -300,8 +314,11 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 press_key(client, KEY_Y, wait=40)
                 continue
             if nxt == "battle_undelegate_yn":
+                # Keep sub-unit delegated, then wait (3) to advance its turn.
                 press_key(client, KEY_N, wait=20)
                 press_key(client, KEY_DIGITS[3], wait=30)
+                continue
+            if nxt != "battle_cmd":
                 continue
             (tx, ty), (mx, my) = battle_coords(client)
             if not force_attack and (attack_failed or abs(tx - mx) + abs(ty - my) > 3):
@@ -311,6 +328,7 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             else:
                 force_attack = False
                 attack_failed = True
+                dir_idx = 0
                 press_key(client, KEY_DIGITS[2], wait=20)  # 2.攻撃
             continue
 
@@ -335,7 +353,7 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
     if enemies and p["soldiers"] >= 80 and p["training"] >= 50 and p["food"] >= p["soldiers"]:
         target = enemies[0]
         garrison = min(25, p["soldiers"] // 4) if len(enemies) > 1 else 0
-        attack_force = p["soldiers"] - garrison
+        attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
         if attack_force >= target["soldiers"] and attack_force >= 50:
             return "attack", {
                 "target_index": target["index"],
@@ -353,8 +371,8 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
         return "train", {"officer_slot": 4}
 
     affordable = int(p["gold"] // max(0.1, state["soldier_price"]))
-    if affordable >= 5 and p["soldiers"] < 160:
-        return "hire", {"officer_slot": 5, "amount": min(15, affordable)}
+    if affordable >= 5 and p["soldiers"] < HIRE_SOLDIER_CAP:
+        return "hire", {"officer_slot": 5, "amount": min(15, affordable, HIRE_SOLDIER_CAP - p["soldiers"])}
 
     return "rest", {}
 
