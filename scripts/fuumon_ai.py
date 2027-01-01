@@ -363,24 +363,24 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
     # Look for a weak neighboring enemy province, keeping a small garrison behind.
     enemies = [provs[n] for n in p["neighbors"] if provs[n]["clan_id"] != clan_id]
     enemies.sort(key=lambda e: e["soldiers"])
-    if enemies and p["soldiers"] >= 80 and p["training"] >= 50 and p["food"] >= p["soldiers"]:
+    if enemies and p["soldiers"] >= 80 and p["training"] >= 50:
         target = enemies[0]
         garrison = min(25, p["soldiers"] // 4) if len(enemies) > 1 else 0
         attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
         if attack_force >= target["soldiers"] and attack_force >= 50:
-            return "attack", {
-                "target_index": target["index"],
-                "target_no": target["index"] + 1,
-                "target_name": target["name"],
-                "troops": attack_force,
-                "garrison": garrison,
-            }
-
-    if enemies and p["soldiers"] >= 80 and p["food"] < p["soldiers"]:
-        affordable_rice = int(p["gold"] // max(0.1, state["rice_price"]))
-        if affordable_rice >= 20:
-            need = min(p["soldiers"] * 2 - p["food"], 120)
-            return "buy_rice", {"officer_slot": 2, "amount": min(need, affordable_rice)}
+            if p["food"] >= p["soldiers"]:
+                return "attack", {
+                    "target_index": target["index"],
+                    "target_no": target["index"] + 1,
+                    "target_name": target["name"],
+                    "troops": attack_force,
+                    "garrison": garrison,
+                }
+            price_x10 = max(1, round(state["rice_price"] * 10))
+            affordable_rice = (p["gold"] * 10) // price_x10
+            if affordable_rice >= 20:
+                need = min(p["soldiers"] * 2 - p["food"], 120)
+                return "buy_rice", {"officer_slot": 2, "amount": min(need, affordable_rice)}
 
     if p["gold"] < 60 and state["rice_price"] >= 1.2 and p["food"] >= p["soldiers"] * 2 + 40:
         sell_amount = min(80, p["food"] - p["soldiers"] * 2)
