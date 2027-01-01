@@ -56,6 +56,8 @@ def read_game_state(client: KyuhachiClient) -> dict[str, Any]:
     # Read DS region covering header, provinces, officers, and prices in one shot.
     ds_len = 0x47B40 - DS_BASE
     ds = client.read_mem(DS_BASE, ds_len)
+    if len(ds) < ds_len:
+        raise RuntimeError(f"short DS read: expected {ds_len} bytes, got {len(ds)}")
 
     def at(addr: int, size: int) -> bytes:
         off = addr - DS_BASE

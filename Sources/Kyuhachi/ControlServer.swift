@@ -24,6 +24,8 @@ final class ControlServer: @unchecked Sendable {
 
     func start() {
         guard serverFD == -1 else { return }
+        let parentDir = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
         unlink(socketPath)
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -83,12 +85,21 @@ final class ControlServer: @unchecked Sendable {
 
     private func handleClient(_ fd: Int32) {
         defer { close(fd) }
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+
+        let maxBufferBytes = 1024 * 1024
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
 
         while true {
             let n = recv(fd, &chunk, chunk.count, 0)
             if n <= 0 { break }
+            if buffer.count + n > maxBufferBytes {
+                let err = "{\"ok\":false,\"error\":\"request_too_large\"}\n"
+                _ = err.withCString { send(fd, $0, strlen($0), 0) }
+                break
+            }
             buffer.append(chunk, count: n)
 
             while let newline = buffer.firstIndex(of: 0x0a) {
@@ -192,10 +203,15 @@ final class ControlServer: @unchecked Sendable {
 
     private func handleReadMem(_ obj: [String: Any]) -> [String: Any] {
         guard emulatorStarted() else { return ["ok": false, "error": "not_started"] }
-        guard let addr = intValue(obj["addr"]), let len = intValue(obj["len"]), addr >= 0, len > 0 else {
+        let memSize = Int(kyuhachi_mem_size())
+        guard let addr = intValue(obj["addr"]),
+              let len = intValue(obj["len"]),
+              addr >= 0, addr < memSize,
+              len > 0
+        else {
             return ["ok": false, "error": "invalid_args"]
         }
-        let clampedLen = min(len, 0x10_0000)
+        let clampedLen = min(len, 0x10_0000, memSize - addr)
         let data = CoreRunner.shared.readMemory(address: UInt32(addr), length: UInt32(clampedLen))
         let encoding = (obj["encoding"] as? String) ?? "hex"
         if encoding == "base64" {
@@ -297,11 +313,27 @@ final class ControlServer: @unchecked Sendable {
         }
         let sem = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var ok = false
+        nonisolated(unsafe) var floppies: [String?] = [nil, nil]
+        nonisolated(unsafe) var hardDisk: String?
         CoreRunner.shared.perform {
             ok = kyuhachi_load_state(path) == 1
+            if ok {
+                floppies = (0..<2).map { kyuhachi_fdd_path(UInt32($0)).map { String(cString: $0) } }
+                hardDisk = kyuhachi_hdd_path(0).map { String(cString: $0) }
+            }
             sem.signal()
         }
         sem.wait()
+        if ok {
+            let syncSem = DispatchSemaphore(value: 0)
+            let floppiesCopy = floppies
+            let hardDiskCopy = hardDisk
+            Task { @MainActor in
+                Emulator.shared.updateMountedDrives(floppies: floppiesCopy, hardDisk: hardDiskCopy)
+                syncSem.signal()
+            }
+            syncSem.wait()
+        }
         return ["ok": ok, "path": path]
     }
 

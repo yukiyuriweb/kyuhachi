@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import tempfile
 import zlib
 from pathlib import Path
 
 from kyuhachi_client import KyuhachiClient
 
-DEFAULT_SHOT = Path("/Users/yuki/.gemini/antigravity-cli/brain/69be513c-ca48-4761-a375-a756c0bfd8cc/scratch/_live.png")
+DEFAULT_SHOT = Path(tempfile.gettempdir()) / "kyuhachi_fuumon_live.png"
 
 # Measured exact region hashes (640x400 PC-98 frame).
 TOP_BAR_STRATEGY = "5c525512d9"

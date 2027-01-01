@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -34,11 +35,9 @@ KEY_Y = 0x15
 KEY_N = 0x2E
 
 ADDR_DEF_CAMP = 0x48B1C    # (x, y) defending main camp
-ADDR_ATT_CAMP = 0x48B1E    # (x, y) attacking main camp
-ADDR_ACTIVE_UNIT = 0x48B20 # (x, y) active unit in battle
 
 ODA_CLAN_ID = 0x0E52
-DEFAULT_LOG = Path("/Users/yuki/foundry/Kyuhachi/scripts/logs/fuumon_run.jsonl")
+DEFAULT_LOG = Path(__file__).resolve().parent / "logs" / "fuumon_run.jsonl"
 
 
 def type_number(client: KyuhachiClient, value: int, wait: int = 18) -> None:
@@ -115,6 +114,8 @@ def choose_hex_dir(mx: int, my: int, tx: int, ty: int) -> int:
 
 def battle_coords(client: KyuhachiClient) -> tuple[tuple[int, int], tuple[int, int]]:
     raw = client.read_mem(ADDR_DEF_CAMP, 6)
+    if len(raw) < 6:
+        raise RuntimeError(f"short battle coord read: expected 6 bytes, got {len(raw)}")
     def_camp = (raw[0], raw[1])
     active = (raw[4], raw[5])
     return def_camp, active
@@ -336,9 +337,10 @@ def main() -> None:
             s = read_game_state(client)
             print(json.dumps({"year": s["year"], "month": s["month"], "owari": s["provinces"][23]}, indent=2, ensure_ascii=False))
         elif cmd == "demo_train":
-            base_state = Path("/Users/yuki/.gemini/antigravity-cli/brain/69be513c-ca48-4761-a375-a756c0bfd8cc/scratch/base.state")
+            state_arg = sys.argv[2] if len(sys.argv) >= 3 else os.environ.get("FUUMON_BASE_STATE")
+            if state_arg:
+                client.load_state(Path(state_arg))
             client.set_turbo(True)
-            client.load_state(base_state)
             before = read_game_state(client)["provinces"][23]
             train_troops(client, officer_slot=4)
             client.wait_frames(60)
@@ -347,9 +349,10 @@ def main() -> None:
             print("BEFORE:", json.dumps({"ap": before["action_points"], "training": before["training"], "troop_loyalty": before["troop_loyalty"]}, ensure_ascii=False))
             print("AFTER: ", json.dumps({"ap": after["action_points"], "training": after["training"], "troop_loyalty": after["troop_loyalty"]}, ensure_ascii=False))
         elif cmd == "run":
-            base_state = Path("/Users/yuki/.gemini/antigravity-cli/brain/69be513c-ca48-4761-a375-a756c0bfd8cc/scratch/base.state")
-            client.load_state(base_state)
             steps = int(sys.argv[2]) if len(sys.argv) >= 3 else 6
+            state_arg = sys.argv[3] if len(sys.argv) >= 4 else os.environ.get("FUUMON_BASE_STATE")
+            if state_arg:
+                client.load_state(Path(state_arg))
             run_autonomous(client, steps=steps)
         else:
             print(f"unknown action: {cmd}", file=sys.stderr)

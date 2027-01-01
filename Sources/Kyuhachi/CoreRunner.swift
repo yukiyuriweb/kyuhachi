@@ -102,7 +102,12 @@ final class CoreRunner: @unchecked Sendable {
         let sem = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result = Data()
         perform {
-            let maxLen = min(length, kyuhachi_mem_size())
+            let memSize = kyuhachi_mem_size()
+            guard address < memSize else {
+                sem.signal()
+                return
+            }
+            let maxLen = min(length, memSize - address)
             var buf = Data(count: Int(maxLen))
             let copied = buf.withUnsafeMutableBytes { ptr -> UInt32 in
                 guard let base = ptr.baseAddress else { return 0 }
