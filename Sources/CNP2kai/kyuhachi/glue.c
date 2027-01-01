@@ -143,3 +143,26 @@ const char *kyuhachi_hdd_path(unsigned drive)
 
 	return (path != NULL && path[0] != '\0') ? path : NULL;
 }
+
+#include <cpumem.h>
+
+unsigned kyuhachi_mem_size(void)
+{
+	return (unsigned)sizeof(mem);
+}
+
+unsigned kyuhachi_read_mem(unsigned address, void *buffer, unsigned length)
+{
+	unsigned size = (unsigned)sizeof(mem);
+
+	if (buffer == NULL || length == 0 || address >= size)
+	{
+		return 0;
+	}
+	if (length > size - address)
+	{
+		length = size - address;
+	}
+	memcpy(buffer, mem + address, length);
+	return length;
+}

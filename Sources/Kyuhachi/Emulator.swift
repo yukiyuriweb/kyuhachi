@@ -119,9 +119,18 @@ final class Emulator {
         notice = Notice(text: text)
     }
 
+    /// Whether the emulated machine has been started.
+    var isStarted: Bool { started }
+
     /// The frame on screen now.
     var currentFrame: CGImage? {
         screenLayer.contents.map { $0 as! CGImage }
+    }
+
+    /// Updates the UI's drive paths to match what is currently mounted in the core.
+    func updateMountedDrives(floppies: [String?], hardDisk: String?) {
+        drives = floppies.map { $0.map { URL(fileURLWithPath: $0) } }
+        self.hardDisk = hardDisk.map { URL(fileURLWithPath: $0) }
     }
 
     /// Saves the machine state to `url`; calls `completion` with the result.
