@@ -67,6 +67,16 @@ def hire_soldiers(client: KyuhachiClient, officer_slot: int = 5, amount: int = 2
     press_key(client, KEY_Y, wait=60)
 
 
+def sell_rice(client: KyuhachiClient, officer_slot: int = 2, amount: int = 50) -> None:
+    """3.取引 -> 1.米売 -> 武将番号 -> 数量 -> Y."""
+    type_number(client, 3, wait=45)
+    press_key(client, KEY_SPACE, wait=25)
+    type_number(client, 1, wait=35)
+    type_number(client, officer_slot, wait=35)
+    type_number(client, amount, wait=35)
+    press_key(client, KEY_Y, wait=60)
+
+
 def rest_month(client: KyuhachiClient, wait_after_confirm: int = 240) -> None:
     """0.休養 -> Return -> Y -> wait for CPU turns."""
     type_number(client, 0)
@@ -238,11 +248,16 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
                 "garrison": garrison,
             }
 
+    if p["gold"] < 60 and state["rice_price"] >= 1.2 and p["food"] >= p["soldiers"] * 2 + 40:
+        sell_amount = min(80, p["food"] - p["soldiers"] * 2)
+        return "sell_rice", {"officer_slot": 2, "amount": sell_amount}
+
     if p["training"] < 70:
         return "train", {"officer_slot": 4}
 
-    if p["gold"] >= 30 and p["soldiers"] < 120:
-        return "hire", {"officer_slot": 5, "amount": 15}
+    affordable = int(p["gold"] // max(0.1, state["soldier_price"]))
+    if affordable >= 5 and p["soldiers"] < 120:
+        return "hire", {"officer_slot": 5, "amount": min(15, affordable)}
 
     return "rest", {}
 
@@ -285,19 +300,23 @@ def run_autonomous(
                 continue
             if screen == "strategy_message":
                 press_key(client, KEY_SPACE, wait=25)
+                press_key(client, KEY_Y, wait=25)
                 continue
 
             state = read_game_state(client)
             ym = (state["year"], state["month"])
-            if ym != last_ym:
-                used_slots.clear()
-                last_ym = ym
-            active_idx = prov_index if prov_index is not None else state["nobunaga_province"]
+            active_idx = prov_index if prov_index is not None else state["active_province"]
+            if active_idx >= len(state["provinces"]):
+                active_idx = state["nobunaga_province"]
             if active_idx >= len(state["provinces"]):
                 active_idx = 23
+            turn_key = (ym[0], ym[1], active_idx)
+            if turn_key != last_ym:
+                used_slots.clear()
+                last_ym = turn_key
             p = state["provinces"][active_idx]
             action, params = choose_action(state, active_idx, clan_id)
-            if action in ("train", "hire"):
+            if action in ("train", "hire", "sell_rice"):
                 # Try officer rotation; fall back to slot 1 (daimyo) if needed.
                 slot = next((s for s in officer_order if s not in used_slots), None)
                 if slot is None:
@@ -333,6 +352,11 @@ def run_autonomous(
                     press_key(client, KEY_RETURN, wait=15)
             elif action == "hire":
                 hire_soldiers(client, officer_slot=params["officer_slot"], amount=params["amount"])
+                if detect_screen(client) != "strategy_menu":
+                    press_key(client, KEY_RETURN, wait=15)
+                    press_key(client, KEY_RETURN, wait=15)
+            elif action == "sell_rice":
+                sell_rice(client, officer_slot=params["officer_slot"], amount=params["amount"])
                 if detect_screen(client) != "strategy_menu":
                     press_key(client, KEY_RETURN, wait=15)
                     press_key(client, KEY_RETURN, wait=15)
