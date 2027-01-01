@@ -67,6 +67,16 @@ def hire_soldiers(client: KyuhachiClient, officer_slot: int = 5, amount: int = 2
     press_key(client, KEY_Y, wait=60)
 
 
+def sell_rice(client: KyuhachiClient, officer_slot: int = 2, amount: int = 50) -> None:
+    """3.取引 -> 1.米売 -> 武将番号 -> 数量 -> Y."""
+    type_number(client, 3, wait=45)
+    press_key(client, KEY_SPACE, wait=25)
+    type_number(client, 1, wait=35)
+    type_number(client, officer_slot, wait=35)
+    type_number(client, amount, wait=35)
+    press_key(client, KEY_Y, wait=60)
+
+
 def rest_month(client: KyuhachiClient, wait_after_confirm: int = 240) -> None:
     """0.休養 -> Return -> Y -> wait for CPU turns."""
     type_number(client, 0)
@@ -104,9 +114,9 @@ def choose_hex_dir(mx: int, my: int, tx: int, ty: int) -> int:
     dx = tx - mx
     dy = ty - my
     if dx > 0:
-        return 9 if dy <= 0 else 3
+        return 3 if (dy > 0 or my <= 1) else 9
     if dx < 0:
-        return 7 if dy <= 0 else 1
+        return 1 if (dy > 0 or my <= 1) else 7
     if dy < 0:
         return 8
     return 2
@@ -127,6 +137,8 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
     charge_dirs = [9, 3, 8, 2, 7, 1]
     dir_idx = 0
     attack_failed = False
+    force_attack = False
+    attack_tries = 0
     last_coords: tuple[int, int] | None = None
     stuck_moves = 0
     for _tick in range(max_ticks):
@@ -167,12 +179,37 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 stuck_moves = 0
                 last_coords = (mx, my)
             d = choose_hex_dir(mx, my, tx, ty)
-            if stuck_moves % 3 == 1:
-                seq = (8, d, d)
-            elif stuck_moves % 3 == 2:
-                seq = (2, d, d)
+            up_diag, down_diag = (7, 1) if d in (7, 1) else (9, 3)
+            if my <= 1:
+                alt = down_diag
             else:
-                seq = (d, d, d)
+                alt = up_diag if d == down_diag else down_diag
+            if stuck_moves == 0:
+                seq = (d, alt, d)
+            elif my <= 1:
+                if stuck_moves == 1:
+                    seq = (2, 2, down_diag)
+                elif stuck_moves == 2:
+                    seq = (down_diag, 2, down_diag)
+                else:
+                    stuck_moves = 0
+                    press_key(client, KEY_RETURN, wait=25)
+                    force_attack = True
+                    continue
+            elif stuck_moves == 1:
+                seq = (8, 8, up_diag)
+            elif stuck_moves == 2:
+                seq = (2, 2, down_diag)
+            elif stuck_moves == 3:
+                seq = (up_diag, 8, up_diag)
+            elif stuck_moves == 4:
+                seq = (down_diag, 2, down_diag)
+            else:
+                # Exhausted detours: cancel move and try attacking adjacent enemy.
+                stuck_moves = 0
+                press_key(client, KEY_RETURN, wait=25)
+                force_attack = True
+                continue
             for step_d in seq:
                 press_key(client, KEY_DIGITS[step_d], wait=12)
             press_key(client, KEY_DIGITS[0], wait=30)
@@ -182,7 +219,7 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
         if screen == "battle_select_target":
             if dir_idx >= 6:
                 dir_idx = 0
-                press_key(client, 0x00, wait=20)  # ESC out of target select
+                press_key(client, KEY_RETURN, wait=25)  # cancel target select
                 attack_failed = True
                 continue
             d = charge_dirs[dir_idx]
@@ -192,16 +229,24 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             continue
 
         if screen == "battle_attack":
+            if attack_tries >= 2:
+                attack_tries = 0
+                press_key(client, KEY_RETURN, wait=25)  # no adjacent target; exit to move
+                attack_failed = True
+                continue
+            attack_tries += 1
             press_key(client, KEY_DIGITS[2], wait=15)   # 2.突撃
             continue
 
         if screen == "battle_cmd":
+            attack_tries = 0
             (tx, ty), (mx, my) = battle_coords(client)
-            if attack_failed or abs(tx - mx) + abs(ty - my) > 3:
+            if not force_attack and (attack_failed or abs(tx - mx) + abs(ty - my) > 3):
                 attack_failed = False
                 dir_idx = 0
                 press_key(client, KEY_DIGITS[1], wait=20)  # 1.移動
             else:
+                force_attack = False
                 attack_failed = True
                 press_key(client, KEY_DIGITS[2], wait=20)  # 2.攻撃
             continue
@@ -237,11 +282,16 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
                 "garrison": garrison,
             }
 
+    if p["gold"] < 60 and state["rice_price"] >= 1.2 and p["food"] >= p["soldiers"] * 2 + 40:
+        sell_amount = min(80, p["food"] - p["soldiers"] * 2)
+        return "sell_rice", {"officer_slot": 2, "amount": sell_amount}
+
     if p["training"] < 70:
         return "train", {"officer_slot": 4}
 
-    if p["gold"] >= 30 and p["soldiers"] < 120:
-        return "hire", {"officer_slot": 5, "amount": 15}
+    affordable = int(p["gold"] // max(0.1, state["soldier_price"]))
+    if affordable >= 5 and p["soldiers"] < 120:
+        return "hire", {"officer_slot": 5, "amount": min(15, affordable)}
 
     return "rest", {}
 
@@ -255,14 +305,22 @@ def log_record(log_path: Path, record: dict[str, Any]) -> None:
 def run_autonomous(
     client: KyuhachiClient,
     steps: int = 8,
-    prov_index: int = 23,
+    prov_index: int | None = None,
     clan_id: int = ODA_CLAN_ID,
     log_path: Path = DEFAULT_LOG,
 ) -> None:
     client.set_turbo(True)
+    used_slots: set[int] = set()
+    last_ym: tuple[int, int] | None = None
+    officer_order = [2, 3, 4, 5, 6, 7, 1]
     try:
         for step in range(steps):
             screen = detect_screen(client)
+            if screen.startswith("battle_") or screen in ("siege_cmd", "siege_deploy_yn"):
+                won = play_battle(client, clan_id=clan_id, max_ticks=400)
+                print(json.dumps({"step": step, "event": "battle_resumed", "won": won}), flush=True)
+                log_record(log_path, {"step": step, "event": "battle_resumed", "won": won})
+                continue
             if screen == "strategy_defend_yn":
                 print(json.dumps({"step": step, "event": "defend_siege", "choice": "Y"}), flush=True)
                 log_record(log_path, {"step": step, "event": "defend_siege", "choice": "Y"})
@@ -276,11 +334,38 @@ def run_autonomous(
                 continue
             if screen == "strategy_message":
                 press_key(client, KEY_SPACE, wait=25)
+                if detect_screen(client) == "strategy_message":
+                    press_key(client, KEY_Y, wait=25)
+                continue
+
+            if screen != "strategy_menu":
+                client.wait_frames(30)
                 continue
 
             state = read_game_state(client)
-            p = state["provinces"][prov_index]
-            action, params = choose_action(state, prov_index, clan_id)
+            ym = (state["year"], state["month"])
+            active_idx = prov_index if prov_index is not None else state["active_province"]
+            if active_idx >= len(state["provinces"]) or state["provinces"][active_idx]["clan_id"] != clan_id:
+                nobunaga_idx = state["nobunaga_province"]
+                if nobunaga_idx < len(state["provinces"]) and state["provinces"][nobunaga_idx]["clan_id"] == clan_id:
+                    active_idx = nobunaga_idx
+                else:
+                    client.wait_frames(30)
+                    continue
+            turn_key = (ym[0], ym[1], active_idx)
+            if turn_key != last_ym:
+                used_slots.clear()
+                last_ym = turn_key
+            p = state["provinces"][active_idx]
+            action, params = choose_action(state, active_idx, clan_id)
+            if action in ("train", "hire", "sell_rice"):
+                # Try officer rotation; fall back to slot 1 (daimyo) if needed.
+                slot = next((s for s in officer_order if s not in used_slots), None)
+                if slot is None:
+                    action, params = "rest", {}
+                else:
+                    params["officer_slot"] = slot
+                    used_slots.add(slot)
             oda_provs = [f"{x['index']+1}.{x['name']}" for x in state["provinces"] if x["clan_id"] == clan_id]
 
             record: dict[str, Any] = {
@@ -306,6 +391,8 @@ def run_autonomous(
                 train_troops(client, officer_slot=params["officer_slot"])
             elif action == "hire":
                 hire_soldiers(client, officer_slot=params["officer_slot"], amount=params["amount"])
+            elif action == "sell_rice":
+                sell_rice(client, officer_slot=params["officer_slot"], amount=params["amount"])
             elif action == "attack":
                 launch_attack(
                     client,
@@ -321,6 +408,9 @@ def run_autonomous(
                 print(json.dumps({"step": step, "event": "battle_done", "won": won, "target": params["target_name"]}, ensure_ascii=False), flush=True)
             else:
                 rest_month(client, wait_after_confirm=240)
+            if action in ("train", "hire", "sell_rice") and detect_screen(client) != "strategy_menu":
+                press_key(client, KEY_RETURN, wait=15)
+                press_key(client, KEY_RETURN, wait=15)
             client.wait_frames(30)
     finally:
         client.set_turbo(False)

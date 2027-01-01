@@ -19,6 +19,8 @@ ADDR_MONTH = 0x44884
 ADDR_PROVINCES = 0x4488A
 PROVINCE_STRIDE = 45
 PROVINCE_COUNT = 48
+ADDR_NOBUNAGA_PROV = 0x46985  # Nobunaga's current province index (officer + 26)
+ADDR_TURN_POS = 0x47AF7       # Current index into ADDR_TURN_ORDER
 ADDR_TURN_ORDER = 0x47AF8
 ADDR_RICE_PRICE = 0x47B30  # x10
 ADDR_SOLDIER_PRICE = 0x47B31  # x10
@@ -67,7 +69,10 @@ def read_game_state(client: KyuhachiClient) -> dict[str, Any]:
     month = at(ADDR_MONTH, 1)[0]
     rice_price = at(ADDR_RICE_PRICE, 1)[0] / 10.0
     soldier_price = at(ADDR_SOLDIER_PRICE, 1)[0] / 10.0
+    nobunaga_prov = at(ADDR_NOBUNAGA_PROV, 1)[0]
+    turn_pos = at(ADDR_TURN_POS, 1)[0]
     turn_order = list(at(ADDR_TURN_ORDER, PROVINCE_COUNT))
+    active_prov = turn_order[turn_pos] if turn_pos < len(turn_order) and turn_order[turn_pos] < PROVINCE_COUNT else nobunaga_prov
 
     provinces: list[Province] = []
     for i in range(PROVINCE_COUNT):
@@ -120,6 +125,9 @@ def read_game_state(client: KyuhachiClient) -> dict[str, Any]:
         "month": month,
         "rice_price": rice_price,
         "soldier_price": soldier_price,
+        "nobunaga_province": nobunaga_prov,
+        "turn_pos": turn_pos,
+        "active_province": active_prov,
         "turn_order": turn_order,
         "provinces": [asdict(p) for p in provinces],
     }
