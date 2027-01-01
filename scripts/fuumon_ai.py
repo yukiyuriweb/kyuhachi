@@ -339,20 +339,26 @@ def main() -> None:
         elif cmd == "demo_train":
             state_arg = sys.argv[2] if len(sys.argv) >= 3 else os.environ.get("FUUMON_BASE_STATE")
             if state_arg:
-                client.load_state(Path(state_arg))
+                res = client.load_state(Path(state_arg))
+                if not res.get("ok"):
+                    raise RuntimeError(f"load_state failed: {res}")
             client.set_turbo(True)
-            before = read_game_state(client)["provinces"][23]
-            train_troops(client, officer_slot=4)
-            client.wait_frames(60)
-            after = read_game_state(client)["provinces"][23]
-            client.set_turbo(False)
+            try:
+                before = read_game_state(client)["provinces"][23]
+                train_troops(client, officer_slot=4)
+                client.wait_frames(60)
+                after = read_game_state(client)["provinces"][23]
+            finally:
+                client.set_turbo(False)
             print("BEFORE:", json.dumps({"ap": before["action_points"], "training": before["training"], "troop_loyalty": before["troop_loyalty"]}, ensure_ascii=False))
             print("AFTER: ", json.dumps({"ap": after["action_points"], "training": after["training"], "troop_loyalty": after["troop_loyalty"]}, ensure_ascii=False))
         elif cmd == "run":
             steps = int(sys.argv[2]) if len(sys.argv) >= 3 else 6
             state_arg = sys.argv[3] if len(sys.argv) >= 4 else os.environ.get("FUUMON_BASE_STATE")
             if state_arg:
-                client.load_state(Path(state_arg))
+                res = client.load_state(Path(state_arg))
+                if not res.get("ok"):
+                    raise RuntimeError(f"load_state failed: {res}")
             run_autonomous(client, steps=steps)
         else:
             print(f"unknown action: {cmd}", file=sys.stderr)

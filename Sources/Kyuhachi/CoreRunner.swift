@@ -94,7 +94,8 @@ final class CoreRunner: @unchecked Sendable {
         let frames = max(1, count)
         perform { [self] in
             let current = frameCounter.withLock { $0 }
-            frameWaiters.append((target: current + frames, done: completion))
+            let (sum, overflow) = current.addingReportingOverflow(frames)
+            frameWaiters.append((target: overflow ? UInt64.max : sum, done: completion))
         }
     }
 

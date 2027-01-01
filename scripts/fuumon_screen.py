@@ -19,7 +19,6 @@ DEFAULT_SHOT = Path(tempfile.gettempdir()) / "kyuhachi_fuumon_live.png"
 TOP_BAR_STRATEGY = "5c525512d9"
 TOP_BAR_PRISONER = "5c74ce37e5"
 TOP_BAR_BLANK = "9a9291eb8f"
-TOP_BAR_DEFEND = "dc4d2cd4b5"
 SIEGE_LINE_HASH = "bb9ec55526"     # "籠城しますか(Y/N)?"
 
 HDR_BATTLE_MOVE = "be201e2cb2"     # "<移動>"

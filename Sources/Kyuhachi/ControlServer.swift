@@ -60,6 +60,7 @@ final class ControlServer: @unchecked Sendable {
             NSLog("ControlServer: bind() failed: %d", errno)
             return
         }
+        chmod(socketPath, 0o600)
         guard listen(fd, 8) == 0 else {
             close(fd)
             NSLog("ControlServer: listen() failed: %d", errno)
@@ -253,8 +254,9 @@ final class ControlServer: @unchecked Sendable {
         guard let code = intValue(obj["code"]), code >= 0, code <= 0x7f else {
             return ["ok": false, "error": "invalid_args"]
         }
-        let hold = UInt64(max(1, intValue(obj["hold"]) ?? 3))
-        let wait = UInt64(max(0, intValue(obj["wait"]) ?? 3))
+        let maxFrames = 10_000
+        let hold = UInt64(min(maxFrames, max(1, intValue(obj["hold"]) ?? 3)))
+        let wait = UInt64(min(maxFrames, max(0, intValue(obj["wait"]) ?? 3)))
         let keyCode = UInt8(code)
         CoreRunner.shared.perform { kyuhachi_key_down(keyCode) }
         _ = waitFramesSync(hold)
@@ -278,7 +280,7 @@ final class ControlServer: @unchecked Sendable {
 
     private func handleWaitFrames(_ obj: [String: Any]) -> [String: Any] {
         guard emulatorStarted() else { return ["ok": false, "error": "not_started"] }
-        let count = UInt64(max(1, intValue(obj["count"]) ?? 1))
+        let count = UInt64(min(10_000, max(1, intValue(obj["count"]) ?? 1)))
         let frame = waitFramesSync(count)
         return ["ok": true, "frame": frame]
     }
@@ -369,8 +371,11 @@ final class ControlServer: @unchecked Sendable {
     }
 
     private func intValue(_ raw: Any?) -> Int? {
+        if let v = raw as? NSNumber {
+            guard CFGetTypeID(v) != CFBooleanGetTypeID() else { return nil }
+            return v.intValue
+        }
         if let v = raw as? Int { return v }
-        if let v = raw as? NSNumber { return v.intValue }
         return nil
     }
 }
