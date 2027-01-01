@@ -91,17 +91,46 @@ def launch_attack(
     unit_type: int = 1,
     food: int = 80,
     keeper_slot: int | None = 4,
+    officer_slots: list[int] | None = None,
 ) -> None:
-    """2.軍事 -> 3.合戦 -> 対象国 -> 出陣武将 -> 兵数 -> 部隊 -> Y -> 兵糧 -> Y -> (城主)."""
+    """2.軍事 -> 3.合戦 -> 対象国 -> 出陣武将(複数可) -> (総大将) -> 各兵数/部隊 -> Y -> 兵糧 -> Y -> (城主)."""
+    if officer_slots is not None:
+        slots = list(officer_slots)
+    elif troops > 100:
+        # 1 officer can lead at most 100 troops; split across multiple officers.
+        needed = min(3, (troops + 99) // 100)
+        candidates = [officer_slot, 4, 7, 8, 1, 2, 3, 5, 6]
+        slots = []
+        for s in candidates:
+            if s not in slots:
+                slots.append(s)
+            if len(slots) == needed:
+                break
+    else:
+        slots = [officer_slot]
+
     type_number(client, 2)
     type_number(client, 3)
     type_number(client, target_province_no)
-    type_number(client, officer_slot)
-    press_key(client, KEY_RETURN, wait=25)
-    type_number(client, troops)
-    type_number(client, unit_type)
-    press_key(client, KEY_Y, wait=25)
-    type_number(client, food)
+    for s in slots:
+        type_number(client, s, wait=25)
+    press_key(client, KEY_RETURN, wait=30)
+    if len(slots) > 1:
+        type_number(client, 1, wait=25)  # 1st selected officer as commander
+
+    remaining = troops
+    for idx, _s in enumerate(slots):
+        left_slots = len(slots) - idx
+        if left_slots == 1:
+            alloc = min(100, remaining)
+        else:
+            alloc = min(100, max(1, remaining - (left_slots - 1)))
+        remaining -= alloc
+        type_number(client, alloc, wait=22)
+        type_number(client, unit_type, wait=22)
+
+    press_key(client, KEY_Y, wait=30)
+    type_number(client, food, wait=30)
     press_key(client, KEY_Y, wait=120)
     if keeper_slot is not None:
         type_number(client, keeper_slot, wait=25)
@@ -164,6 +193,18 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             attack_failed = False
             continue
 
+        if screen == "battle_delegate_yn":
+            press_key(client, KEY_Y, wait=40)
+            continue
+
+        if screen == "battle_undelegate_yn":
+            press_key(client, KEY_N, wait=25)
+            continue
+
+        if screen == "battle_info":
+            press_key(client, KEY_RETURN, wait=25)
+            continue
+
         if screen == "siege_cmd":
             # In castle defense, delegate (7) if allowed; wait (3) if disabled.
             press_key(client, KEY_DIGITS[7], wait=15)
@@ -180,7 +221,12 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 last_coords = (mx, my)
             d = choose_hex_dir(mx, my, tx, ty)
             up_diag, down_diag = (7, 1) if d in (7, 1) else (9, 3)
+            other_down = 3 if down_diag == 1 else 1
             if my <= 1:
+                alt = down_diag
+            elif ty < my:
+                alt = up_diag
+            elif ty > my:
                 alt = down_diag
             else:
                 alt = up_diag if d == down_diag else down_diag
@@ -190,6 +236,10 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 if stuck_moves == 1:
                     seq = (2, 2, down_diag)
                 elif stuck_moves == 2:
+                    seq = (other_down, 2, 2)
+                elif stuck_moves == 3:
+                    seq = (other_down, other_down, 2)
+                elif stuck_moves == 4:
                     seq = (down_diag, 2, down_diag)
                 else:
                     stuck_moves = 0
@@ -229,17 +279,30 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             continue
 
         if screen == "battle_attack":
-            if attack_tries >= 2:
+            if attack_tries == 0:
+                attack_tries = 1
+                press_key(client, KEY_DIGITS[2], wait=15)   # 2.突撃
+            elif attack_tries == 1:
+                attack_tries = 2
+                press_key(client, KEY_DIGITS[5], wait=15)   # 5.門壊 (for castle gates)
+            else:
                 attack_tries = 0
-                press_key(client, KEY_RETURN, wait=25)  # no adjacent target; exit to move
+                press_key(client, KEY_RETURN, wait=25)      # no target; exit to move
                 attack_failed = True
-                continue
-            attack_tries += 1
-            press_key(client, KEY_DIGITS[2], wait=15)   # 2.突撃
             continue
 
         if screen == "battle_cmd":
             attack_tries = 0
+            # Try delegating sub-units (no Return); commanders stay on battle_cmd.
+            press_key(client, KEY_DIGITS[7], wait=20)
+            nxt = detect_screen(client)
+            if nxt == "battle_delegate_yn":
+                press_key(client, KEY_Y, wait=40)
+                continue
+            if nxt == "battle_undelegate_yn":
+                press_key(client, KEY_N, wait=20)
+                press_key(client, KEY_DIGITS[3], wait=30)
+                continue
             (tx, ty), (mx, my) = battle_coords(client)
             if not force_attack and (attack_failed or abs(tx - mx) + abs(ty - my) > 3):
                 attack_failed = False
@@ -290,7 +353,7 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
         return "train", {"officer_slot": 4}
 
     affordable = int(p["gold"] // max(0.1, state["soldier_price"]))
-    if affordable >= 5 and p["soldiers"] < 120:
+    if affordable >= 5 and p["soldiers"] < 160:
         return "hire", {"officer_slot": 5, "amount": min(15, affordable)}
 
     return "rest", {}
@@ -400,7 +463,7 @@ def run_autonomous(
                     officer_slot=1,
                     troops=params["troops"],
                     unit_type=1,
-                    food=min(p["food"], params["troops"]),
+                    food=min(p["food"], int(params["troops"] * 1.5)),
                     keeper_slot=4,
                 )
                 won = play_battle(client, clan_id=clan_id)
