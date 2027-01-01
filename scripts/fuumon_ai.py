@@ -177,6 +177,10 @@ def choose_hex_dir(mx: int, my: int, tx: int, ty: int) -> int:
     return 2
 
 
+def _is_battle_screen(screen: str) -> bool:
+    return screen.startswith("battle_") or screen in ("siege_cmd", "siege_deploy_yn")
+
+
 def battle_coords(client: KyuhachiClient) -> tuple[tuple[int, int], tuple[int, int]]:
     raw = client.read_mem(ADDR_DEF_CAMP, 6)
     if len(raw) < 6:
@@ -256,7 +260,6 @@ def play_battle(
                 total_stuck += 1
             else:
                 stuck_moves = 0
-                total_stuck = 0
             if total_stuck >= max_stuck:
                 print(json.dumps({"event": "battle_abort", "reason": "stuck", "coords": [mx, my], "total_stuck": total_stuck}), flush=True)
                 break
@@ -437,12 +440,12 @@ def run_autonomous(
     try:
         for step in range(steps):
             screen = detect_screen(client)
-            if screen.startswith("battle_") or screen in ("siege_cmd", "siege_deploy_yn"):
+            if _is_battle_screen(screen):
                 won = play_battle(client, clan_id=clan_id, max_ticks=400)
                 print(json.dumps({"step": step, "event": "battle_resumed", "won": won}), flush=True)
                 log_record(log_path, {"step": step, "event": "battle_resumed", "won": won})
                 after_screen = detect_screen(client)
-                if not won and (after_screen.startswith("battle_") or after_screen in ("siege_cmd", "siege_deploy_yn")):
+                if not won and _is_battle_screen(after_screen):
                     print(json.dumps({"step": step, "event": "battle_halted", "screen": after_screen}), flush=True)
                     log_record(log_path, {"step": step, "event": "battle_halted", "screen": after_screen})
                     break
@@ -451,7 +454,12 @@ def run_autonomous(
                 print(json.dumps({"step": step, "event": "defend_siege", "choice": "Y"}), flush=True)
                 log_record(log_path, {"step": step, "event": "defend_siege", "choice": "Y"})
                 press_key(client, KEY_Y, wait=40)
-                play_battle(client, clan_id=clan_id, max_ticks=120)
+                won = play_battle(client, clan_id=clan_id, max_ticks=120)
+                after_screen = detect_screen(client)
+                if not won and _is_battle_screen(after_screen):
+                    print(json.dumps({"step": step, "event": "battle_halted", "screen": after_screen}), flush=True)
+                    log_record(log_path, {"step": step, "event": "battle_halted", "screen": after_screen})
+                    break
                 continue
             if screen == "post_win_prisoner":
                 press_key(client, KEY_DIGITS[3], wait=20)
@@ -534,6 +542,11 @@ def run_autonomous(
                 won = play_battle(client, clan_id=clan_id)
                 log_record(log_path, {"step": step, "event": "battle_done", "won": won, "target": params["target_name"]})
                 print(json.dumps({"step": step, "event": "battle_done", "won": won, "target": params["target_name"]}, ensure_ascii=False), flush=True)
+                after_screen = detect_screen(client)
+                if not won and _is_battle_screen(after_screen):
+                    print(json.dumps({"step": step, "event": "battle_halted", "screen": after_screen}), flush=True)
+                    log_record(log_path, {"step": step, "event": "battle_halted", "screen": after_screen})
+                    break
             else:
                 rest_month(client, wait_after_confirm=240)
             if action in ("train", "hire", "sell_rice", "buy_rice") and detect_screen(client) != "strategy_menu":
