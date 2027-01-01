@@ -117,6 +117,8 @@ def launch_attack(
 
     if not slots:
         raise ValueError("officer_slots must not be empty")
+    if len(set(slots)) != len(slots):
+        raise ValueError(f"officer_slots must not contain duplicates: {slots}")
     if troops < len(slots) or troops > len(slots) * MAX_TROOPS_PER_OFFICER:
         raise ValueError(
             f"troops={troops} cannot be split across {len(slots)} officers "
@@ -316,7 +318,8 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             if nxt == "battle_undelegate_yn":
                 # Keep sub-unit delegated, then wait (3) to advance its turn.
                 press_key(client, KEY_N, wait=20)
-                press_key(client, KEY_DIGITS[3], wait=30)
+                if detect_screen(client) == "battle_cmd":
+                    press_key(client, KEY_DIGITS[3], wait=30)
                 continue
             if nxt != "battle_cmd":
                 continue
