@@ -77,6 +77,16 @@ def sell_rice(client: KyuhachiClient, officer_slot: int = 2, amount: int = 50) -
     press_key(client, KEY_Y, wait=60)
 
 
+def buy_rice(client: KyuhachiClient, officer_slot: int = 2, amount: int = 50) -> None:
+    """3.取引 -> 2.米買 -> 武将番号 -> 数量 -> Y."""
+    type_number(client, 3, wait=45)
+    press_key(client, KEY_SPACE, wait=25)
+    type_number(client, 2, wait=35)
+    type_number(client, officer_slot, wait=35)
+    type_number(client, amount, wait=35)
+    press_key(client, KEY_Y, wait=60)
+
+
 def rest_month(client: KyuhachiClient, wait_after_confirm: int = 240) -> None:
     """0.休養 -> Return -> Y -> wait for CPU turns."""
     type_number(client, 0)
@@ -353,18 +363,24 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
     # Look for a weak neighboring enemy province, keeping a small garrison behind.
     enemies = [provs[n] for n in p["neighbors"] if provs[n]["clan_id"] != clan_id]
     enemies.sort(key=lambda e: e["soldiers"])
-    if enemies and p["soldiers"] >= 80 and p["training"] >= 50 and p["food"] >= p["soldiers"]:
+    if enemies and p["soldiers"] >= 80 and p["training"] >= 50:
         target = enemies[0]
         garrison = min(25, p["soldiers"] // 4) if len(enemies) > 1 else 0
         attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
         if attack_force >= target["soldiers"] and attack_force >= 50:
-            return "attack", {
-                "target_index": target["index"],
-                "target_no": target["index"] + 1,
-                "target_name": target["name"],
-                "troops": attack_force,
-                "garrison": garrison,
-            }
+            if p["food"] >= p["soldiers"]:
+                return "attack", {
+                    "target_index": target["index"],
+                    "target_no": target["index"] + 1,
+                    "target_name": target["name"],
+                    "troops": attack_force,
+                    "garrison": garrison,
+                }
+            price_x10 = max(1, round(state["rice_price"] * 10))
+            affordable_rice = (p["gold"] * 10) // price_x10
+            if affordable_rice >= 20:
+                need = min(p["soldiers"] * 2 - p["food"], 120)
+                return "buy_rice", {"officer_slot": 2, "amount": min(need, affordable_rice)}
 
     if p["gold"] < 60 and state["rice_price"] >= 1.2 and p["food"] >= p["soldiers"] * 2 + 40:
         sell_amount = min(80, p["food"] - p["soldiers"] * 2)
@@ -442,7 +458,7 @@ def run_autonomous(
                 last_ym = turn_key
             p = state["provinces"][active_idx]
             action, params = choose_action(state, active_idx, clan_id)
-            if action in ("train", "hire", "sell_rice"):
+            if action in ("train", "hire", "sell_rice", "buy_rice"):
                 # Try officer rotation; fall back to slot 1 (daimyo) if needed.
                 slot = next((s for s in officer_order if s not in used_slots), None)
                 if slot is None:
@@ -477,6 +493,8 @@ def run_autonomous(
                 hire_soldiers(client, officer_slot=params["officer_slot"], amount=params["amount"])
             elif action == "sell_rice":
                 sell_rice(client, officer_slot=params["officer_slot"], amount=params["amount"])
+            elif action == "buy_rice":
+                buy_rice(client, officer_slot=params["officer_slot"], amount=params["amount"])
             elif action == "attack":
                 launch_attack(
                     client,
@@ -492,7 +510,7 @@ def run_autonomous(
                 print(json.dumps({"step": step, "event": "battle_done", "won": won, "target": params["target_name"]}, ensure_ascii=False), flush=True)
             else:
                 rest_month(client, wait_after_confirm=240)
-            if action in ("train", "hire", "sell_rice") and detect_screen(client) != "strategy_menu":
+            if action in ("train", "hire", "sell_rice", "buy_rice") and detect_screen(client) != "strategy_menu":
                 press_key(client, KEY_RETURN, wait=15)
                 press_key(client, KEY_RETURN, wait=15)
             client.wait_frames(30)
