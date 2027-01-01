@@ -25,7 +25,12 @@ final class ControlServer: @unchecked Sendable {
     func start() {
         guard serverFD == -1 else { return }
         let parentDir = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: parentDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parentDir.path)
         unlink(socketPath)
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -63,6 +68,7 @@ final class ControlServer: @unchecked Sendable {
         chmod(socketPath, 0o600)
         guard listen(fd, 8) == 0 else {
             close(fd)
+            unlink(socketPath)
             NSLog("ControlServer: listen() failed: %d", errno)
             return
         }
@@ -112,15 +118,25 @@ final class ControlServer: @unchecked Sendable {
                     continue
                 }
                 encoded.append(0x0a)
+                var sendFailed = false
                 encoded.withUnsafeBytes { raw in
                     guard let base = raw.baseAddress else { return }
                     var sent = 0
                     while sent < encoded.count {
                         let written = send(fd, base.advanced(by: sent), encoded.count - sent, 0)
-                        if written <= 0 { return }
+                        if written < 0 {
+                            if errno == EINTR { continue }
+                            sendFailed = true
+                            return
+                        }
+                        if written == 0 {
+                            sendFailed = true
+                            return
+                        }
                         sent += written
                     }
                 }
+                if sendFailed { return }
             }
         }
     }

@@ -80,7 +80,7 @@ def read_game_state(client: KyuhachiClient) -> dict[str, Any]:
         castle = struct.unpack_from("<H", raw, 18)[0]
         ap = raw[20]
         clan_id = struct.unpack_from("<H", raw, 24)[0]
-        neighbors = [b & 0x3F for b in raw[26:33] if b != 0xFF]
+        neighbors = [b & 0x3F for b in raw[26:33] if b != 0xFF and (b & 0x3F) < PROVINCE_COUNT]
         soldiers = struct.unpack_from("<H", raw, 33)[0]
         guns = struct.unpack_from("<H", raw, 35)[0]
         training = raw[37]

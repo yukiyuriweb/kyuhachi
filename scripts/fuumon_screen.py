@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import struct
 import tempfile
 import zlib
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from kyuhachi_client import KyuhachiClient
 
-DEFAULT_SHOT = Path(tempfile.gettempdir()) / "kyuhachi_fuumon_live.png"
+DEFAULT_SHOT = Path(tempfile.gettempdir()) / f"kyuhachi_fuumon_live_{os.getpid()}.png"
 
 # Measured exact region hashes (640x400 PC-98 frame).
 TOP_BAR_STRATEGY = "5c525512d9"
