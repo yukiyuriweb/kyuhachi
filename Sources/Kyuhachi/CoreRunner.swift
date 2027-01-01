@@ -25,12 +25,15 @@ final class CoreRunner: @unchecked Sendable {
     /// core has yet to read them.
     private let options = Mutex<(values: [String: String], changed: Bool)>(([:], false))
     private let mouseInput = Mutex(MouseState())
+    private let turboState = Mutex(false)
+    private let frameCounter = Mutex<UInt64>(0)
 
     // Core-thread state.
     private var started = false
     private var pixelFormat = RETRO_PIXEL_FORMAT_RGB565
     private var polledMouse = MouseState()
     private var systemDirectory: UnsafeMutablePointer<CChar>?
+    private var frameWaiters: [(target: UInt64, done: @Sendable () -> Void)] = []
 
     struct MouseState {
         var dx = 0
@@ -78,6 +81,43 @@ final class CoreRunner: @unchecked Sendable {
         jobs.withLock { $0.append(job) }
     }
 
+    var isTurbo: Bool {
+        get { turboState.withLock { $0 } }
+        set { turboState.withLock { $0 = newValue } }
+    }
+
+    var frameCount: UInt64 {
+        frameCounter.withLock { $0 }
+    }
+
+    func waitFrames(_ count: UInt64, completion: @escaping @Sendable () -> Void) {
+        let frames = max(1, count)
+        perform { [self] in
+            let current = frameCounter.withLock { $0 }
+            frameWaiters.append((target: current + frames, done: completion))
+        }
+    }
+
+    func readMemory(address: UInt32, length: UInt32) -> Data {
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result = Data()
+        perform {
+            let maxLen = min(length, kyuhachi_mem_size())
+            var buf = Data(count: Int(maxLen))
+            let copied = buf.withUnsafeMutableBytes { ptr -> UInt32 in
+                guard let base = ptr.baseAddress else { return 0 }
+                return kyuhachi_read_mem(address, base, maxLen)
+            }
+            if copied < maxLen {
+                buf.removeSubrange(Int(copied)..<Int(maxLen))
+            }
+            result = buf
+            sem.signal()
+        }
+        sem.wait()
+        return result
+    }
+
     func moveMouse(dx: Int, dy: Int) {
         mouseInput.withLock {
             $0.dx += dx
@@ -107,6 +147,23 @@ final class CoreRunner: @unchecked Sendable {
                 job()
             }
             retro_run()
+
+            let currentFrame = frameCounter.withLock { value in
+                value += 1
+                return value
+            }
+            if !frameWaiters.isEmpty {
+                let ready = frameWaiters.filter { $0.target <= currentFrame }
+                frameWaiters.removeAll { $0.target <= currentFrame }
+                for waiter in ready {
+                    waiter.done()
+                }
+            }
+
+            if turboState.withLock({ $0 }) {
+                next = DispatchTime.now().uptimeNanoseconds
+                continue
+            }
 
             next += period
             let now = DispatchTime.now().uptimeNanoseconds
@@ -226,7 +283,7 @@ private func coreVideoRefresh(_ data: UnsafeRawPointer?, _ width: UInt32, _ heig
 }
 
 private func coreAudioBatch(_ data: UnsafePointer<Int16>?, _ frames: Int) -> Int {
-    if let data {
+    if let data, !CoreRunner.shared.isTurbo {
         CoreRunner.shared.audio.write(data, frames: frames)
     }
     return frames

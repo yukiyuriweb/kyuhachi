@@ -63,3 +63,11 @@ const char *kyuhachi_option_canonical(const char *key, const char *value);
 /// code (0x00-0x7f). Must be called on the core thread.
 void kyuhachi_key_down(unsigned char code);
 void kyuhachi_key_up(unsigned char code);
+
+/// Reads `length` bytes from NP2kai's main memory array starting at `address`
+/// into `buffer`. Returns the number of bytes copied (0 if out of bounds).
+/// Must be called on the core thread.
+unsigned kyuhachi_read_mem(unsigned address, void *buffer, unsigned length);
+
+/// Size of NP2kai's main memory array in bytes.
+unsigned kyuhachi_mem_size(void);

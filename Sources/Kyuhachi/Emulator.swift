@@ -119,6 +119,9 @@ final class Emulator {
         notice = Notice(text: text)
     }
 
+    /// Whether the emulated machine has been started.
+    var isStarted: Bool { started }
+
     /// The frame on screen now.
     var currentFrame: CGImage? {
         screenLayer.contents.map { $0 as! CGImage }

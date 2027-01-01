@@ -4,6 +4,10 @@ import SwiftUI
 struct KyuhachiApp: App {
     @State private var library = Library(directory: Emulator.supportDirectory)
 
+    init() {
+        ControlServer.shared.start()
+    }
+
     private var currentGame: Game? {
         Emulator.shared.currentGameID.flatMap(library.game)
     }
