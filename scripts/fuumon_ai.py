@@ -138,6 +138,7 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
     dir_idx = 0
     attack_failed = False
     force_attack = False
+    attack_tries = 0
     last_coords: tuple[int, int] | None = None
     stuck_moves = 0
     for _tick in range(max_ticks):
@@ -177,13 +178,25 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             else:
                 stuck_moves = 0
                 last_coords = (mx, my)
-            if stuck_moves >= 1:
-                # Blocked by terrain or enemy ZOC: Return cancels move mode back to battle_cmd.
+            d = choose_hex_dir(mx, my, tx, ty)
+            alt = 9 if d == 3 else 3
+            if stuck_moves == 0:
+                seq = (d, alt, d)
+            elif stuck_moves == 1:
+                seq = (8, 8, 9)
+            elif stuck_moves == 2:
+                seq = (2, 2, 3)
+            elif stuck_moves == 3:
+                seq = (9, 8, 9)
+            elif stuck_moves == 4:
+                seq = (3, 2, 3)
+            else:
+                # Exhausted detours: cancel move and try attacking adjacent enemy.
+                stuck_moves = 0
                 press_key(client, KEY_RETURN, wait=25)
                 force_attack = True
                 continue
-            d = choose_hex_dir(mx, my, tx, ty)
-            for step_d in (d, d, d):
+            for step_d in seq:
                 press_key(client, KEY_DIGITS[step_d], wait=12)
             press_key(client, KEY_DIGITS[0], wait=30)
             attack_failed = False
@@ -202,10 +215,17 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
             continue
 
         if screen == "battle_attack":
+            if attack_tries >= 2:
+                attack_tries = 0
+                press_key(client, KEY_RETURN, wait=25)  # no adjacent target; exit to move
+                attack_failed = True
+                continue
+            attack_tries += 1
             press_key(client, KEY_DIGITS[2], wait=15)   # 2.突撃
             continue
 
         if screen == "battle_cmd":
+            attack_tries = 0
             (tx, ty), (mx, my) = battle_coords(client)
             if not force_attack and (attack_failed or abs(tx - mx) + abs(ty - my) > 3):
                 attack_failed = False
