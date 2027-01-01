@@ -179,17 +179,21 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                 stuck_moves = 0
                 last_coords = (mx, my)
             d = choose_hex_dir(mx, my, tx, ty)
-            alt = 9 if d == 3 else 3
+            up_diag, down_diag = (7, 1) if d in (7, 1) else (9, 3)
+            if my <= 1:
+                alt = down_diag
+            else:
+                alt = up_diag if d == down_diag else down_diag
             if stuck_moves == 0:
                 seq = (d, alt, d)
             elif stuck_moves == 1:
-                seq = (8, 8, 9)
+                seq = (2, 2, down_diag) if my <= 1 else (8, 8, up_diag)
             elif stuck_moves == 2:
-                seq = (2, 2, 3)
+                seq = (2, 2, down_diag)
             elif stuck_moves == 3:
-                seq = (9, 8, 9)
+                seq = (down_diag, 2, down_diag) if my <= 1 else (up_diag, 8, up_diag)
             elif stuck_moves == 4:
-                seq = (3, 2, 3)
+                seq = (down_diag, 2, down_diag)
             else:
                 # Exhausted detours: cancel move and try attacking adjacent enemy.
                 stuck_moves = 0
@@ -320,16 +324,20 @@ def run_autonomous(
                 continue
             if screen == "strategy_message":
                 press_key(client, KEY_SPACE, wait=25)
-                press_key(client, KEY_Y, wait=25)
+                if detect_screen(client) == "strategy_message":
+                    press_key(client, KEY_Y, wait=25)
                 continue
 
             state = read_game_state(client)
             ym = (state["year"], state["month"])
             active_idx = prov_index if prov_index is not None else state["active_province"]
-            if active_idx >= len(state["provinces"]):
-                active_idx = state["nobunaga_province"]
-            if active_idx >= len(state["provinces"]):
-                active_idx = 23
+            if active_idx >= len(state["provinces"]) or state["provinces"][active_idx]["clan_id"] != clan_id:
+                nobunaga_idx = state["nobunaga_province"]
+                if nobunaga_idx < len(state["provinces"]) and state["provinces"][nobunaga_idx]["clan_id"] == clan_id:
+                    active_idx = nobunaga_idx
+                else:
+                    client.wait_frames(30)
+                    continue
             turn_key = (ym[0], ym[1], active_idx)
             if turn_key != last_ym:
                 used_slots.clear()
@@ -367,19 +375,10 @@ def run_autonomous(
 
             if action == "train":
                 train_troops(client, officer_slot=params["officer_slot"])
-                if detect_screen(client) != "strategy_menu":
-                    press_key(client, KEY_RETURN, wait=15)
-                    press_key(client, KEY_RETURN, wait=15)
             elif action == "hire":
                 hire_soldiers(client, officer_slot=params["officer_slot"], amount=params["amount"])
-                if detect_screen(client) != "strategy_menu":
-                    press_key(client, KEY_RETURN, wait=15)
-                    press_key(client, KEY_RETURN, wait=15)
             elif action == "sell_rice":
                 sell_rice(client, officer_slot=params["officer_slot"], amount=params["amount"])
-                if detect_screen(client) != "strategy_menu":
-                    press_key(client, KEY_RETURN, wait=15)
-                    press_key(client, KEY_RETURN, wait=15)
             elif action == "attack":
                 launch_attack(
                     client,
@@ -395,6 +394,9 @@ def run_autonomous(
                 print(json.dumps({"step": step, "event": "battle_done", "won": won, "target": params["target_name"]}, ensure_ascii=False), flush=True)
             else:
                 rest_month(client, wait_after_confirm=240)
+            if action in ("train", "hire", "sell_rice") and detect_screen(client) != "strategy_menu":
+                press_key(client, KEY_RETURN, wait=15)
+                press_key(client, KEY_RETURN, wait=15)
             client.wait_frames(30)
     finally:
         client.set_turbo(False)
