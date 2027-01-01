@@ -186,17 +186,28 @@ def battle_coords(client: KyuhachiClient) -> tuple[tuple[int, int], tuple[int, i
     return def_camp, active
 
 
-def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> bool:
-    """Screen-aware tactical loop: zero blind key spam."""
+def play_battle(
+    client: KyuhachiClient,
+    clan_id: int,
+    max_ticks: int = 300,
+    max_seconds: float | None = 30.0,
+    max_stuck: int = 8,
+) -> bool:
+    """Screen-aware tactical loop with stuck and wall-clock circuit breakers."""
     before_count = sum(1 for p in read_game_state(client)["provinces"] if p["clan_id"] == clan_id)
-    charge_dirs = [9, 3, 8, 2, 7, 1]
+    charge_dirs = [2, 1, 3, 9, 8, 7]
     dir_idx = 0
     attack_failed = False
     force_attack = False
     attack_tries = 0
-    last_coords: tuple[int, int] | None = None
+    recent_coords: list[tuple[int, int]] = []
     stuck_moves = 0
+    total_stuck = 0
+    started = time.monotonic()
     for _tick in range(max_ticks):
+        if max_seconds is not None and time.monotonic() - started >= max_seconds:
+            print(json.dumps({"event": "battle_abort", "reason": "timeout", "max_seconds": max_seconds}), flush=True)
+            break
         screen = detect_screen(client)
         state = read_game_state(client)
         now_count = sum(1 for p in state["provinces"] if p["clan_id"] == clan_id)
@@ -240,14 +251,22 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
 
         if screen == "battle_move":
             (tx, ty), (mx, my) = battle_coords(client)
-            if last_coords == (mx, my):
+            if (mx, my) in recent_coords:
                 stuck_moves += 1
+                total_stuck += 1
             else:
                 stuck_moves = 0
-                last_coords = (mx, my)
+                total_stuck = 0
+            if total_stuck >= max_stuck:
+                print(json.dumps({"event": "battle_abort", "reason": "stuck", "coords": [mx, my], "total_stuck": total_stuck}), flush=True)
+                break
+            recent_coords.append((mx, my))
+            if len(recent_coords) > 6:
+                recent_coords.pop(0)
             d = choose_hex_dir(mx, my, tx, ty)
             up_diag, down_diag = (7, 1) if d in (7, 1) else (9, 3)
             other_down = 3 if down_diag == 1 else 1
+            other_up = 9 if up_diag == 7 else 7
             if my <= 1:
                 alt = down_diag
             elif ty < my:
@@ -269,20 +288,22 @@ def play_battle(client: KyuhachiClient, clan_id: int, max_ticks: int = 300) -> b
                     seq = (down_diag, 2, down_diag)
                 else:
                     stuck_moves = 0
+                    recent_coords.clear()
                     press_key(client, KEY_RETURN, wait=25)
                     force_attack = True
                     continue
             elif stuck_moves == 1:
-                seq = (8, 8, up_diag)
-            elif stuck_moves == 2:
                 seq = (2, 2, down_diag)
+            elif stuck_moves == 2:
+                seq = (other_down, 2, 2)
             elif stuck_moves == 3:
-                seq = (up_diag, 8, up_diag)
+                seq = (8, 8, up_diag)
             elif stuck_moves == 4:
-                seq = (down_diag, 2, down_diag)
+                seq = (other_up, 8, 8)
             else:
                 # Exhausted detours: cancel move and try attacking adjacent enemy.
                 stuck_moves = 0
+                recent_coords.clear()
                 press_key(client, KEY_RETURN, wait=25)
                 force_attack = True
                 continue
@@ -420,6 +441,11 @@ def run_autonomous(
                 won = play_battle(client, clan_id=clan_id, max_ticks=400)
                 print(json.dumps({"step": step, "event": "battle_resumed", "won": won}), flush=True)
                 log_record(log_path, {"step": step, "event": "battle_resumed", "won": won})
+                after_screen = detect_screen(client)
+                if not won and (after_screen.startswith("battle_") or after_screen in ("siege_cmd", "siege_deploy_yn")):
+                    print(json.dumps({"step": step, "event": "battle_halted", "screen": after_screen}), flush=True)
+                    log_record(log_path, {"step": step, "event": "battle_halted", "screen": after_screen})
+                    break
                 continue
             if screen == "strategy_defend_yn":
                 print(json.dumps({"step": step, "event": "defend_siege", "choice": "Y"}), flush=True)
