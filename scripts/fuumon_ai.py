@@ -368,14 +368,18 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
     if ap < 20:
         return "rest", {}
 
-    # Look for a weak neighboring enemy province, keeping a small garrison behind.
+    def _effective_strength(prov: dict[str, Any]) -> int:
+        # Weight guns (capped by soldiers) so gun-heavy defenders like Kii are avoided without overvaluing empty castles.
+        return prov["soldiers"] + min(prov["guns"], prov["soldiers"]) // 2
+
+    # Look for a weak neighboring enemy province, keeping a safe garrison behind.
     enemies = [provs[n] for n in p["neighbors"] if provs[n]["clan_id"] != clan_id]
-    enemies.sort(key=lambda e: e["soldiers"])
+    enemies.sort(key=_effective_strength)
     if enemies and p["soldiers"] >= 80 and p["training"] >= 50:
         target = enemies[0]
-        garrison = min(25, p["soldiers"] // 4) if len(enemies) > 1 else 0
+        garrison = max(40, min(60, p["soldiers"] // 3)) if len(enemies) > 1 else 0
         attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
-        if attack_force >= target["soldiers"] and attack_force >= 50:
+        if attack_force >= _effective_strength(target) and attack_force >= 50:
             if p["food"] >= p["soldiers"]:
                 if ap < 50:
                     return "rest", {}
