@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var newName = ""
     @State private var visibleNotice: Emulator.Notice?
     @State private var gameForSettings: Game?
+    @State private var showingVolume = false
 
     private var currentGame: Game? {
         emulator.currentGameID.flatMap(library.game)
@@ -168,14 +169,19 @@ struct ContentView: View {
                             .help("Save the game as it is now (⌘S)")
                         restoreMenu(for: game)
                     }
-                    ToolbarItem {
+                    ToolbarItemGroup {
+                        Button("Volume", systemImage: volumeSymbolName) {
+                            showingVolume.toggle()
+                        }
+                        .help(settings.isMuted ? "Audio muted — click to adjust (⌘⇧M)" : "Adjust volume or mute audio (⌘⇧M)")
+                        .popover(isPresented: $showingVolume, arrowEdge: .bottom) {
+                            volumePopover
+                        }
                         Toggle("Capture Mouse", systemImage: "computermouse", isOn: Binding(
                             get: { emulator.mouseCaptured },
                             set: { emulator.mouseCaptured = $0 }
                         ))
                         .help("Send the mouse to the PC-98 (press ⌘ to release)")
-                    }
-                    ToolbarItem {
                         Button("Reset", systemImage: "arrow.counterclockwise") { emulator.reset() }
                             .help("Reset the PC-98")
                     }
@@ -187,6 +193,60 @@ struct ContentView: View {
                 Text("Double-click a game in the sidebar to start it.")
             }
         }
+    }
+
+    private var volumeSymbolName: String {
+        if settings.isMuted || settings.outputVolume <= 0.001 {
+            return "speaker.slash.fill"
+        }
+        if settings.outputVolume < 0.34 {
+            return "speaker.wave.1.fill"
+        }
+        if settings.outputVolume < 0.67 {
+            return "speaker.wave.2.fill"
+        }
+        return "speaker.wave.3.fill"
+    }
+
+    private var volumePopover: some View {
+        HStack(spacing: 10) {
+            Button {
+                settings.isMuted.toggle()
+            } label: {
+                Image(systemName: volumeSymbolName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(settings.isMuted ? .secondary : .primary)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        Circle().fill(Color.primary.opacity(settings.isMuted ? 0.06 : 0.1))
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(settings.isMuted ? "Unmute (⌘⇧M)" : "Mute (⌘⇧M)")
+            .accessibilityLabel(settings.isMuted ? "Unmute" : "Mute")
+
+            Slider(
+                value: Binding(
+                    get: { settings.isMuted ? 0 : settings.outputVolume },
+                    set: { value in
+                        settings.outputVolume = value
+                        if settings.isMuted && value > 0 {
+                            settings.isMuted = false
+                        }
+                    }
+                ),
+                in: 0...1
+            )
+            .tint(.white)
+            .frame(width: 150)
+
+            Text(settings.isMuted ? "Muted" : "\(Int((settings.outputVolume * 100).rounded()))%")
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private var driveSummary: String {

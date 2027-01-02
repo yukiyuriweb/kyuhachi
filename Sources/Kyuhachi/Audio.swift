@@ -80,6 +80,10 @@ final class AudioOutput {
         }
     }
 
+    func setOutputVolume(_ volume: Float) {
+        engine.mainMixerNode.outputVolume = max(0, min(1, volume))
+    }
+
     func start() {
         do {
             try engine.start()
