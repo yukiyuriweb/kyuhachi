@@ -393,6 +393,8 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
         attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
         if attack_force >= target["soldiers"] and attack_force >= 50:
             if p["food"] >= p["soldiers"]:
+                if ap < 50:
+                    return "rest", {}
                 return "attack", {
                     "target_index": target["index"],
                     "target_no": target["index"] + 1,
