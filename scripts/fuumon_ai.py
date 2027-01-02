@@ -115,7 +115,8 @@ def launch_attack(
     elif troops > MAX_TROOPS_PER_OFFICER:
         # 1 officer can lead at most 100 troops; split across multiple officers.
         needed = min(MAX_ATTACK_OFFICERS, (troops + MAX_TROOPS_PER_OFFICER - 1) // MAX_TROOPS_PER_OFFICER)
-        candidates = [officer_slot, 7, 8, 4, 1, 2, 3, 5, 6]
+        # Prefer low officer slot numbers so provinces with fewer than 7 officers don't drop out-of-range picks.
+        candidates = [officer_slot, 1, 2, 3, 5, 6, 7, 8, 4]
         slots = []
         for s in candidates:
             if s not in slots and s != keeper_slot:
