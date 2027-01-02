@@ -293,7 +293,7 @@ def play_battle(
                 force_attack = True
                 continue
             else:
-                seq = (8, 8, up_diag) if ty < my else (2, 2, down_diag)
+                seq = (8, 8, up_diag) if (ty < my and my > 1) else (2, 2, down_diag)
             for step_d in seq:
                 press_key(client, KEY_DIGITS[step_d], wait=12)
             press_key(client, KEY_DIGITS[0], wait=30)
