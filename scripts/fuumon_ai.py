@@ -109,7 +109,12 @@ def launch_attack(
     keeper_slot: int | None = 4,
     officer_slots: list[int] | None = None,
 ) -> None:
-    """2.軍事 -> 3.合戦 -> 対象国 -> 出陣武将(複数可) -> (総大将) -> 各兵数/部隊 -> Y -> 兵糧 -> Y -> (城主)."""
+    """2.軍事 -> 3.合戦 -> 対象国 -> 出陣武将(複数可) -> (総大将) -> 各兵数/部隊 -> Y -> 兵糧 -> Y -> (城主=1).
+
+    keeper_slot excludes that slot from departure candidates; when not None,
+    the post-departure keeper prompt always selects slot 1 (remaining officers
+    are renumbered 1..N).
+    """
     if officer_slots is not None:
         slots = list(officer_slots)
     elif troops > MAX_TROOPS_PER_OFFICER:
@@ -288,7 +293,7 @@ def play_battle(
                 force_attack = True
                 continue
             else:
-                seq = (2, 2, down_diag)
+                seq = (8, 8, up_diag) if ty < my else (2, 2, down_diag)
             for step_d in seq:
                 press_key(client, KEY_DIGITS[step_d], wait=12)
             press_key(client, KEY_DIGITS[0], wait=30)
