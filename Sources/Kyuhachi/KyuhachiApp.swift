@@ -43,6 +43,12 @@ struct KyuhachiApp: App {
                     .keyboardShortcut("r")
                     .disabled(Emulator.shared.currentGameID == nil)
                 Divider()
+                Toggle("Mute Audio", isOn: Binding(
+                    get: { AppSettings.shared.isMuted },
+                    set: { AppSettings.shared.isMuted = $0 }
+                ))
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                Divider()
                 Toggle("Numpad Mode", isOn: Binding(
                     get: { currentGame?.numpadMode ?? false },
                     set: { on in currentGame.map { library.setNumpadMode(on, for: $0.id) } }))

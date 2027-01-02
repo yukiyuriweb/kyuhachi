@@ -119,9 +119,35 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(aspect.rawValue, forKey: "screenAspect") }
     }
 
+    /// Host output volume in 0.0...1.0.
+    var outputVolume: Double {
+        didSet {
+            let clamped = max(0, min(1, outputVolume))
+            if outputVolume != clamped {
+                outputVolume = clamped
+            }
+            UserDefaults.standard.set(outputVolume, forKey: "outputVolume")
+            Emulator.shared.applyAudioSettings()
+        }
+    }
+
+    /// Whether host audio output is muted.
+    var isMuted: Bool {
+        didSet {
+            UserDefaults.standard.set(isMuted, forKey: "isMuted")
+            Emulator.shared.applyAudioSettings()
+        }
+    }
+
     private init() {
         coreOptions = UserDefaults.standard.dictionary(forKey: "coreOptions") as? [String: String] ?? [:]
         aspect = UserDefaults.standard.string(forKey: "screenAspect").flatMap(ScreenAspect.init) ?? .square
+        if UserDefaults.standard.object(forKey: "outputVolume") != nil {
+            outputVolume = max(0, min(1, UserDefaults.standard.double(forKey: "outputVolume")))
+        } else {
+            outputVolume = 1.0
+        }
+        isMuted = UserDefaults.standard.bool(forKey: "isMuted")
     }
 
     /// The value in effect app-wide.

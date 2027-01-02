@@ -17,7 +17,33 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Sound") {
+            Section("Output") {
+                Toggle("Mute audio", isOn: $settings.isMuted)
+                LabeledContent("Output volume") {
+                    HStack {
+                        Slider(
+                            value: Binding(
+                                get: { settings.isMuted ? 0 : settings.outputVolume },
+                                set: { value in
+                                    settings.outputVolume = value
+                                    if settings.isMuted && value > 0 {
+                                        settings.isMuted = false
+                                    }
+                                }
+                            ),
+                            in: 0...1
+                        )
+                        .tint(.white)
+                        Text(settings.isMuted ? "Muted" : "\(Int((settings.outputVolume * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                    .frame(width: 220)
+                }
+            }
+
+            Section("PC-98 Sound Board") {
                 ForEach(CoreOptions.volumes) { option in
                     OptionSlider(option: option, selection: settings.binding(for: option))
                 }

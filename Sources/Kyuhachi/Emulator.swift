@@ -115,6 +115,12 @@ final class Emulator {
             .merging(self.gameOverrides) { _, game in game })
     }
 
+    /// Applies the user's output volume and mute settings to the audio mixer.
+    func applyAudioSettings() {
+        let settings = AppSettings.shared
+        audio?.setOutputVolume(settings.isMuted ? 0 : Float(settings.outputVolume))
+    }
+
     func showNotice(_ text: String) {
         notice = Notice(text: text)
     }
@@ -199,8 +205,9 @@ final class Emulator {
         runner.start(systemDirectory: Self.supportDirectory, font: font)
 
         let audio = AudioOutput(ring: runner.audio)
-        audio.start()
         self.audio = audio
+        applyAudioSettings()
+        audio.start()
     }
 
     private func presentFrame() {
