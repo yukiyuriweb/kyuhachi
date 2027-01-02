@@ -125,7 +125,6 @@ final class AppSettings {
             let clamped = max(0, min(1, outputVolume))
             if outputVolume != clamped {
                 outputVolume = clamped
-                return
             }
             UserDefaults.standard.set(outputVolume, forKey: "outputVolume")
             Emulator.shared.applyAudioSettings()

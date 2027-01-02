@@ -34,10 +34,10 @@ struct SettingsView: View {
                             in: 0...1
                         )
                         .tint(.white)
-                        Text("\(Int((settings.outputVolume * 100).rounded()))%")
+                        Text(settings.isMuted ? "Muted" : "\(Int((settings.outputVolume * 100).rounded()))%")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                            .frame(width: 40, alignment: .trailing)
+                            .frame(width: 44, alignment: .trailing)
                     }
                     .frame(width: 220)
                 }
