@@ -380,20 +380,22 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
         garrison = max(40, min(60, p["soldiers"] // 3)) if len(enemies) > 1 else 0
         attack_force = min(p["soldiers"] - garrison, MAX_DEPLOY_TROOPS)
         if attack_force >= _effective_strength(target) and attack_force >= 50:
-            if p["food"] >= p["soldiers"]:
+            if p["food"] >= attack_force + garrison:
                 if ap < 50:
                     return "rest", {}
+                food = min(max(attack_force, p["food"] - garrison), int(attack_force * 1.5))
                 return "attack", {
                     "target_index": target["index"],
                     "target_no": target["index"] + 1,
                     "target_name": target["name"],
                     "troops": attack_force,
                     "garrison": garrison,
+                    "food": food,
                 }
             price_x10 = max(1, round(state["rice_price"] * 10))
             affordable_rice = (p["gold"] * 10) // price_x10
             if affordable_rice >= 20:
-                need = min(p["soldiers"] * 2 - p["food"], 120)
+                need = min((attack_force + garrison) * 2 - p["food"], 120)
                 return "buy_rice", {"officer_slot": 2, "amount": min(need, affordable_rice)}
 
     if p["gold"] < 60 and state["rice_price"] >= 1.2 and p["food"] >= p["soldiers"] * 2 + 40:
@@ -526,7 +528,7 @@ def run_autonomous(
                     officer_slot=1,
                     troops=params["troops"],
                     unit_type=1,
-                    food=min(p["food"], int(params["troops"] * 1.5)),
+                    food=params["food"],
                     keeper_slot=4,
                 )
                 won = play_battle(client, clan_id=clan_id)
