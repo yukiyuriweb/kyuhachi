@@ -369,8 +369,8 @@ def choose_action(state: dict[str, Any], prov_index: int, clan_id: int) -> tuple
         return "rest", {}
 
     def _effective_strength(prov: dict[str, Any]) -> int:
-        # Weight guns so gun-heavy defenders (e.g. Kii) are ranked harder and avoided.
-        return prov["soldiers"] + prov["guns"] // 2
+        # Weight guns (capped by soldiers) so gun-heavy defenders like Kii are avoided without overvaluing empty castles.
+        return prov["soldiers"] + min(prov["guns"], prov["soldiers"]) // 2
 
     # Look for a weak neighboring enemy province, keeping a safe garrison behind.
     enemies = [provs[n] for n in p["neighbors"] if provs[n]["clan_id"] != clan_id]
