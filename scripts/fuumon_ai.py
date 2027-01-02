@@ -160,7 +160,8 @@ def launch_attack(
     type_number(client, food, wait=30)
     press_key(client, KEY_Y, wait=120)
     if keeper_slot is not None:
-        type_number(client, keeper_slot, wait=25)
+        # Remaining officers are renumbered 1..N after departure, so slot 1 is always valid.
+        type_number(client, 1, wait=25)
         press_key(client, KEY_N, wait=240)
     press_key(client, KEY_Y, wait=180)
 
@@ -269,8 +270,6 @@ def play_battle(
                 recent_coords.pop(0)
             d = choose_hex_dir(mx, my, tx, ty)
             up_diag, down_diag = (7, 1) if d in (7, 1) else (9, 3)
-            other_down = 3 if down_diag == 1 else 1
-            other_up = 9 if up_diag == 7 else 7
             if my <= 1:
                 alt = down_diag
             elif ty < my:
@@ -281,36 +280,15 @@ def play_battle(
                 alt = up_diag if d == down_diag else down_diag
             if stuck_moves == 0:
                 seq = (d, alt, d)
-            elif my <= 1:
-                if stuck_moves == 1:
-                    seq = (2, 2, down_diag)
-                elif stuck_moves == 2:
-                    seq = (other_down, 2, 2)
-                elif stuck_moves == 3:
-                    seq = (other_down, other_down, 2)
-                elif stuck_moves == 4:
-                    seq = (down_diag, 2, down_diag)
-                else:
-                    stuck_moves = 0
-                    recent_coords.clear()
-                    press_key(client, KEY_RETURN, wait=25)
-                    force_attack = True
-                    continue
-            elif stuck_moves == 1:
-                seq = (2, 2, down_diag)
-            elif stuck_moves == 2:
-                seq = (other_down, 2, 2)
-            elif stuck_moves == 3:
-                seq = (8, 8, up_diag)
-            elif stuck_moves == 4:
-                seq = (other_up, 8, 8)
-            else:
-                # Exhausted detours: cancel move and try attacking adjacent enemy.
+            elif stuck_moves >= 2:
+                # Bail out with Return early to try adjacent charge/gate-break before hitting max_stuck.
                 stuck_moves = 0
                 recent_coords.clear()
                 press_key(client, KEY_RETURN, wait=25)
                 force_attack = True
                 continue
+            else:
+                seq = (2, 2, down_diag)
             for step_d in seq:
                 press_key(client, KEY_DIGITS[step_d], wait=12)
             press_key(client, KEY_DIGITS[0], wait=30)
