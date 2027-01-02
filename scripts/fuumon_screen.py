@@ -130,7 +130,8 @@ def classify_png(path: Path) -> str:
             return "strategy_defend_yn"
         return "strategy_other"
 
-    if top_cr < 0.3 and br_cr > 0.6:
+    # Night field battles with bright illuminated terrain can push top_cr up to ~0.5.
+    if top_cr < 0.6 and br_cr > 0.6:
         h_cmd = _h(w, rgb, (435, 328, 550, 365))
         h_hdr = _h(w, rgb, (425, 248, 520, 268))
         if h_hdr == HDR_DELEGATE_YN:
